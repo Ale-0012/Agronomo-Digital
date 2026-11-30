@@ -10,10 +10,13 @@ import {
   YAxis,
 } from "recharts";
 import { products } from "../data/products";
-import { expectedCommercialUnit, fetchMarketPrices, type MarketQuote } from "../services/marketPrices";
-import { demonstrationPrices } from "../data/demonstrationPrices";
-
-type TrendPoint = { period: string; price: number };
+import {
+  catalogReferenceTrend,
+  expectedCommercialUnit,
+  fetchMarketPrices,
+  type MarketQuote,
+  type MarketTrendPoint,
+} from "../services/marketPrices";
 
 const exportEligibleProducts = new Set(["Café Oro", "Caña de Azúcar"]);
 
@@ -24,7 +27,11 @@ function currency(value: number) {
   })}`;
 }
 
-function makeSeries(quotes: MarketQuote[], productId: number, type: MarketQuote["price_type"]): TrendPoint[] {
+function makeSeries(
+  quotes: MarketQuote[],
+  productId: number,
+  type: Extract<MarketQuote["price_type"], "Retail" | "Wholesale">,
+): MarketTrendPoint[] {
   const productQuotes = quotes.filter((quote) => quote.product_dashboard_id === productId && quote.price_type === type);
   const expectedUnit = expectedCommercialUnit(productId, type);
   const unitMatches = (value: string) => value.toLocaleLowerCase("es").trim() === expectedUnit.toLocaleLowerCase("es").trim()
@@ -43,19 +50,11 @@ function makeSeries(quotes: MarketQuote[], productId: number, type: MarketQuote[
     price: Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2)),
   })).sort((a, b) => a.period.localeCompare(b.period)).slice(-12);
   if (series.length >= 2) return series;
-  const fallback = demonstrationPrices[productId];
-  if (!fallback) return series;
-  const low = type === "Wholesale" ? fallback.wholesale : fallback.retail;
-  const high = type === "Wholesale" ? fallback.wholesaleHigh : fallback.retailHigh;
-  const base = high === undefined ? low : (low + high) / 2;
-  const datesRecent = ["2026-08-28", "2026-09-10", "2026-09-25", "2026-10-05", "2026-10-15", "2026-10-25", "2026-11-05", "2026-11-15", "2026-11-29"];
-  return datesRecent.map((date, index) => ({
-    period: date,
-    price: Number((base * (1 + ((index - 4) * 0.004))).toFixed(2)),
-  }));
+  const fallback = catalogReferenceTrend(productId, type);
+  return fallback.length >= 2 ? fallback : series;
 }
 
-function calculateChange(series: TrendPoint[]) {
+function calculateChange(series: MarketTrendPoint[]) {
   if (series.length < 2 || series[0].price === 0) return 0;
   return ((series[series.length - 1].price - series[0].price) / series[0].price) * 100;
 }
@@ -169,7 +168,7 @@ function TrendChart({
 }: {
   title: string;
   unit: string;
-  series: TrendPoint[];
+  series: MarketTrendPoint[];
   color: string;
 }) {
   return (
@@ -201,7 +200,7 @@ function ChangeCard({
 }: {
   title: string;
   unit: string;
-  series: TrendPoint[];
+  series: MarketTrendPoint[];
   tone: "green" | "amber";
 }) {
   const change = calculateChange(series);

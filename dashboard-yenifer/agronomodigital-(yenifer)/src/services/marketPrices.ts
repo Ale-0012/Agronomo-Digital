@@ -25,9 +25,22 @@ export type MarketQuote = {
   source_price?: number;
 };
 
+export type MarketTrendPoint = { period: string; price: number };
+
 const configuredBaseUrl = import.meta.env.VITE_INGESTA_API_BASE_URL?.trim();
 const defaultBaseUrl = import.meta.env.DEV ? "http://127.0.0.1:8000" : "";
 const baseUrl = (configuredBaseUrl || defaultBaseUrl).replace(/\/+$/, "");
+const referenceTrendDates = [
+  "2026-08-28",
+  "2026-09-10",
+  "2026-09-25",
+  "2026-10-05",
+  "2026-10-15",
+  "2026-10-25",
+  "2026-11-05",
+  "2026-11-15",
+  "2026-11-29",
+];
 
 const retailUnits: Record<number, string> = {
   1: "Libra", 2: "Libra", 3: "Libra", 4: "Libra", 5: "Libra", 6: "Unidad",
@@ -65,6 +78,24 @@ export function catalogReferenceQuotes(productId: number, priceType: MarketQuote
     source_title: "Rango de referencia",
     dataset_url: "",
     resource_updated_at: null,
+  }));
+}
+
+export function catalogReferenceTrend(
+  productId: number,
+  priceType: Extract<MarketQuote["price_type"], "Retail" | "Wholesale">,
+): MarketTrendPoint[] {
+  const reference = demonstrationPrices[productId];
+  if (!reference) return [];
+
+  const low = priceType === "Wholesale" ? reference.wholesale : reference.retail;
+  const high = priceType === "Wholesale" ? reference.wholesaleHigh : reference.retailHigh;
+  const base = (low + (high ?? low)) / 2;
+  if (!Number.isFinite(base) || base <= 0) return [];
+
+  return referenceTrendDates.map((period, index) => ({
+    period,
+    price: Number((base * (1 + ((index - 4) * 0.004))).toFixed(2)),
   }));
 }
 

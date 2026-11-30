@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, DollarSign, Sprout, TrendingUp, Wallet } from "lucide-react";
 import StatCard from "../components/StatCard";
 import { products } from "../data/products";
 import { COSTOS } from "../proyeccion/datosCosto";
-import { catalogReferenceQuotes, fetchMarketPrices, latestQuotes, type MarketQuote } from "../services/marketPrices";
+import {
+  catalogReferenceQuotes,
+  catalogReferenceTrend,
+  fetchMarketPrices,
+  latestQuotes,
+  type MarketQuote,
+} from "../services/marketPrices";
 import { readFarmArea, subscribeFarmArea } from "../services/farmSettings";
 
 const productionPlans: Record<number, { costKey: string; quantity: number; unit: "quintal" | "libra" | "botella" | "caja" | "ciento" | "tonelada" | "carton"; perManzana?: boolean; lotCost?: boolean }> = {
@@ -114,20 +120,21 @@ function Dashboard() {
     ? [income[0] - costs, income[1] - costs]
     : null;
   const quoteDate = marketQuotes[0]?.price_date;
-  const priceData = useMemo(() => {
-    const productQuotes = quotes.filter((quote) => quote.product_dashboard_id === selectedProduct.id && quote.price_type === (marketQuotes[0]?.price_type ?? "Wholesale"));
-    const unit = marketQuotes[0]?.unit;
-    const byDate = new Map<string, number[]>();
-    productQuotes.filter((quote) => !unit || quote.unit === unit).forEach((quote) => {
-      const values = byDate.get(quote.price_date) ?? [];
-      values.push(quote.usd_price);
-      byDate.set(quote.price_date, values);
-    });
-    return Array.from(byDate, ([date, values]) => ({
-      day: date,
-      price: values.reduce((sum, value) => sum + value, 0) / values.length,
-    })).sort((a, b) => a.day.localeCompare(b.day)).slice(-7);
-  }, [quotes, selectedProduct.id, marketQuotes]);
+  const trendUnit = currentQuotes[0]?.unit;
+  const productQuotes = quotes.filter((quote) => quote.product_dashboard_id === selectedProduct.id && quote.price_type === "Wholesale");
+  const byDate = new Map<string, number[]>();
+  productQuotes.filter((quote) => !trendUnit || quote.unit === trendUnit).forEach((quote) => {
+    const values = byDate.get(quote.price_date) ?? [];
+    values.push(quote.usd_price);
+    byDate.set(quote.price_date, values);
+  });
+  const observedPriceData = Array.from(byDate, ([date, values]) => ({
+    day: date,
+    price: values.reduce((sum, value) => sum + value, 0) / values.length,
+  })).sort((a, b) => a.day.localeCompare(b.day)).slice(-7);
+  const priceData = observedPriceData.length >= 2
+    ? observedPriceData
+    : catalogReferenceTrend(selectedProduct.id, "Wholesale").map(({ period, price }) => ({ day: period, price }));
   const minPrice = Math.min(...priceData.map((item) => item.price));
   const maxPrice = Math.max(...priceData.map((item) => item.price));
 
