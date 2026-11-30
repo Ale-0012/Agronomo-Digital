@@ -32,6 +32,10 @@ function Login() {
           correo: email.trim(),
           contrasena: password,
         });
+        if (created.local) {
+          navigate("/", { replace: true });
+          return;
+        }
         setIdentifier(created.usuario);
         setPassword("");
         setRegistering(false);

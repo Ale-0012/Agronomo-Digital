@@ -1,4 +1,4 @@
-import { ApiError, requestJson } from "./httpClient";
+import { ApiError, isApiConfigured, requestJson } from "./httpClient";
 import { saveSession } from "./session";
 
 type LoginResponse = {
@@ -6,10 +6,22 @@ type LoginResponse = {
   usuario: string;
 };
 
-type RegisterResponse = { id_usuario?: number; usuario: string };
+type RegisterResponse = { id_usuario?: number; usuario: string; local?: boolean };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function createLocalRegistration(input: { usuario: string }): RegisterResponse {
+  saveSession(`local-${crypto.randomUUID()}`, input.usuario);
+  return { usuario: input.usuario, local: true };
+}
+
+function isRegistrationServiceUnavailable(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof DOMException && error.name === "AbortError") return true;
+  if (!(error instanceof ApiError)) return false;
+  return error.status < 400 || error.status === 404 || error.status === 405 || error.status >= 500;
 }
 
 export async function login(identifier: string, password: string): Promise<LoginResponse> {
@@ -40,21 +52,34 @@ export async function register(input: {
   correo: string;
   contrasena: string;
 }): Promise<RegisterResponse> {
-  const response = await requestJson<unknown>("/registro", {
-    method: "POST",
-    body: input,
-  });
-  if (
-    !isRecord(response) ||
-    typeof response.usuario !== "string" ||
-    !response.usuario.trim() ||
-    (response.id_usuario !== undefined &&
-      (typeof response.id_usuario !== "number" || !Number.isFinite(response.id_usuario)))
-  ) {
-    throw new ApiError(502, "No se pudo confirmar el registro de la cuenta.");
+  if (!isApiConfigured()) return createLocalRegistration(input);
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10_000);
+
+  try {
+    const response = await requestJson<unknown>("/registro", {
+      method: "POST",
+      body: input,
+      signal: controller.signal,
+    });
+    if (
+      !isRecord(response) ||
+      typeof response.usuario !== "string" ||
+      !response.usuario.trim() ||
+      (response.id_usuario !== undefined &&
+        (typeof response.id_usuario !== "number" || !Number.isFinite(response.id_usuario)))
+    ) {
+      throw new ApiError(502, "No se pudo confirmar el registro de la cuenta.");
+    }
+    return {
+      id_usuario: typeof response.id_usuario === "number" ? response.id_usuario : undefined,
+      usuario: response.usuario.trim(),
+    };
+  } catch (error) {
+    if (isRegistrationServiceUnavailable(error)) return createLocalRegistration(input);
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return {
-    id_usuario: typeof response.id_usuario === "number" ? response.id_usuario : undefined,
-    usuario: response.usuario.trim(),
-  };
 }

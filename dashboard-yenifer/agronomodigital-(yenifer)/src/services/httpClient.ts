@@ -4,6 +4,10 @@ const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 const defaultBaseUrl = import.meta.env.DEV ? "http://localhost:3003" : "";
 const API_BASE_URL = (configuredBaseUrl || defaultBaseUrl).replace(/\/+$/, "");
 
+export function isApiConfigured(): boolean {
+  return Boolean(API_BASE_URL);
+}
+
 export class ApiError extends Error {
   readonly status: number;
 
