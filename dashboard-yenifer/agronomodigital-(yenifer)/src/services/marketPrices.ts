@@ -50,6 +50,7 @@ const retailUnits: Record<number, string> = {
 
 export function expectedCommercialUnit(productId: number, priceType: MarketQuote["price_type"]): string {
   const product = products.find((item) => item.id === productId);
+  if (productId === 9 && priceType === "Wholesale") return "Ciento";
   return priceType === "Retail" ? retailUnits[productId] ?? product?.unit ?? "Unidad" : product?.unit ?? "Unidad";
 }
 
@@ -78,12 +79,14 @@ export function catalogReferenceQuotes(productId: number, priceType: MarketQuote
     source_title: "Rango de referencia",
     dataset_url: "",
     resource_updated_at: null,
+    is_fallback: true,
   }));
 }
 
 export function catalogReferenceTrend(
   productId: number,
   priceType: Extract<MarketQuote["price_type"], "Retail" | "Wholesale">,
+  latestPrice?: number,
 ): MarketTrendPoint[] {
   const reference = demonstrationPrices[productId];
   if (!reference) return [];
@@ -92,11 +95,20 @@ export function catalogReferenceTrend(
   const high = priceType === "Wholesale" ? reference.wholesaleHigh : reference.retailHigh;
   const base = (low + (high ?? low)) / 2;
   if (!Number.isFinite(base) || base <= 0) return [];
+  const finalPrice = typeof latestPrice === "number" && Number.isFinite(latestPrice) && latestPrice > 0
+    ? latestPrice
+    : base;
 
   return referenceTrendDates.map((period, index) => ({
     period,
-    price: Number((base * (1 + ((index - 4) * 0.004))).toFixed(2)),
+    price: Number((finalPrice * (1 + ((index - (referenceTrendDates.length - 1)) * 0.004))).toFixed(2)),
   }));
+}
+
+export function averageQuotePrice(quotes: MarketQuote[]): number | undefined {
+  if (quotes.length === 0) return undefined;
+  const average = quotes.reduce((sum, quote) => sum + quote.usd_price, 0) / quotes.length;
+  return Number.isFinite(average) ? Number(average.toFixed(2)) : undefined;
 }
 
 function emptyPriceFallback(reason: string, details?: unknown): MarketQuote[] {
@@ -208,15 +220,17 @@ function normalizeCommercialUnit(quote: MarketQuote): MarketQuote {
 export function latestQuotes(quotes: MarketQuote[], productId: number, priceType: MarketQuote["price_type"]): MarketQuote[] {
   const allMatching = quotes.filter((quote) => quote.product_dashboard_id === productId && quote.price_type === priceType);
   const expectedUnit = expectedCommercialUnit(productId, priceType).toLocaleLowerCase("es").trim();
-  const matchingUnit = allMatching.filter((quote) => {
+  const actualQuotes = allMatching.filter((quote) => !quote.is_fallback);
+  const candidates = actualQuotes.length ? actualQuotes : allMatching;
+  const matchingUnit = candidates.filter((quote) => {
     const unit = quote.unit.toLocaleLowerCase("es").trim();
     return unit === expectedUnit || (expectedUnit.startsWith("quintal") && unit === "quintal");
   });
-  const matching = matchingUnit.length ? matchingUnit : allMatching;
+  const matching = matchingUnit.length ? matchingUnit : candidates;
   const latestDate = matching.reduce((latest, quote) => quote.price_date > latest ? quote.price_date : latest, "");
   const latest = matching.filter((quote) => quote.price_date === latestDate);
-  const fallback = latest.filter((quote) => quote.is_fallback);
-  return fallback.length ? fallback : latest;
+  const preferredUnit = latest.find((quote) => quote.unit.toLocaleLowerCase("es").trim() === expectedUnit)?.unit ?? latest[0]?.unit;
+  return preferredUnit ? latest.filter((quote) => quote.unit === preferredUnit) : latest;
 }
 
 export function formatQuoteRange(quotes: MarketQuote[]): string {

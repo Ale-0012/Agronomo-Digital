@@ -102,7 +102,7 @@ export default function Prices() {
                 <Sprout size={14} /> {selectedProduct.category}
               </span>
               <h2 className="mt-2 break-words text-xl font-bold text-slate-800 md:text-2xl">{selectedProduct.name}</h2>
-              <p className="mt-1 text-sm text-slate-500">{selectedProduct.id === 11 ? "Unidad comercial de la caña en bruto" : "Unidad mayorista"}: {selectedProduct.unit}</p>
+              <p className="mt-1 text-sm text-slate-500">{selectedProduct.id === 11 ? "Unidad comercial de la caña en bruto" : "Unidad mayorista"}: {wholesale[0]?.unit ?? selectedProduct.unit}</p>
             </div>
           </div>
         </article>

@@ -11,9 +11,11 @@ import {
 } from "recharts";
 import { products } from "../data/products";
 import {
+  averageQuotePrice,
   catalogReferenceTrend,
   expectedCommercialUnit,
   fetchMarketPrices,
+  latestQuotes,
   type MarketQuote,
   type MarketTrendPoint,
 } from "../services/marketPrices";
@@ -33,14 +35,11 @@ function makeSeries(
   type: Extract<MarketQuote["price_type"], "Retail" | "Wholesale">,
 ): MarketTrendPoint[] {
   const productQuotes = quotes.filter((quote) => quote.product_dashboard_id === productId && quote.price_type === type);
-  const expectedUnit = expectedCommercialUnit(productId, type);
-  const unitMatches = (value: string) => value.toLocaleLowerCase("es").trim() === expectedUnit.toLocaleLowerCase("es").trim()
-    || (expectedUnit.toLocaleLowerCase("es").startsWith("quintal") && /^quintal$/i.test(value.trim()));
-  const observed = productQuotes.filter((quote) => !quote.is_fallback && unitMatches(quote.unit));
-  const matching = observed.length ? observed : productQuotes.filter((quote) => quote.is_fallback);
-  const latestUnit = matching.reduce((latest, quote) => quote.price_date > latest.date ? { date: quote.price_date, unit: quote.unit } : latest, { date: "", unit: "" }).unit;
+  const currentQuotes = latestQuotes(quotes, productId, type);
+  const latestUnit = currentQuotes[0]?.unit ?? expectedCommercialUnit(productId, type);
+  const currentPrice = averageQuotePrice(currentQuotes);
   const dates = new Map<string, number[]>();
-  matching.filter((quote) => quote.unit === latestUnit).forEach((quote) => {
+  productQuotes.filter((quote) => !quote.is_fallback && quote.unit === latestUnit).forEach((quote) => {
     const values = dates.get(quote.price_date) ?? [];
     values.push(quote.usd_price);
     dates.set(quote.price_date, values);
@@ -49,9 +48,25 @@ function makeSeries(
     period: period.slice(0, 7),
     price: Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2)),
   })).sort((a, b) => a.period.localeCompare(b.period)).slice(-12);
-  if (series.length >= 2) return series;
-  const fallback = catalogReferenceTrend(productId, type);
+  if (series.length >= 2) {
+    const lastPoint = series[series.length - 1];
+    if (currentPrice !== undefined && lastPoint) lastPoint.price = currentPrice;
+    return series;
+  }
+  const fallback = catalogReferenceTrend(productId, type, currentPrice);
   return fallback.length >= 2 ? fallback : series;
+}
+
+function hasSufficientObservedHistory(quotes: MarketQuote[], productId: number, type: MarketQuote["price_type"]): boolean {
+  const currentQuotes = latestQuotes(quotes, productId, type);
+  const unit = currentQuotes[0]?.unit ?? expectedCommercialUnit(productId, type);
+  const periods = new Set(quotes
+    .filter((quote) => quote.product_dashboard_id === productId &&
+      quote.price_type === type &&
+      !quote.is_fallback &&
+      quote.unit === unit)
+    .map((quote) => quote.price_date.slice(0, 7)));
+  return periods.size >= 2;
 }
 
 function calculateChange(series: MarketTrendPoint[]) {
@@ -73,10 +88,13 @@ export default function Trends() {
   const selectedProduct = products.find((product) => product.id === selectedId) ?? products[0];
   const wholesaleSeries = useMemo(() => makeSeries(quotes, selectedId, "Wholesale"), [quotes, selectedId]);
   const retailSeries = useMemo(() => makeSeries(quotes, selectedId, "Retail"), [quotes, selectedId]);
-  const wholesaleUnit = expectedCommercialUnit(selectedProduct.id, "Wholesale");
-  const retailUnit = expectedCommercialUnit(selectedProduct.id, "Retail");
+  const currentWholesale = latestQuotes(quotes, selectedProduct.id, "Wholesale");
+  const currentRetail = latestQuotes(quotes, selectedProduct.id, "Retail");
+  const wholesaleUnit = currentWholesale[0]?.unit ?? expectedCommercialUnit(selectedProduct.id, "Wholesale");
+  const retailUnit = currentRetail[0]?.unit ?? expectedCommercialUnit(selectedProduct.id, "Retail");
   const selectedQuotes = quotes.filter((quote) => quote.product_dashboard_id === selectedProduct.id);
-  const fallbackAvailable = selectedQuotes.some((quote) => quote.is_fallback);
+  const fallbackAvailable = !hasSufficientObservedHistory(quotes, selectedProduct.id, "Wholesale") ||
+    !hasSufficientObservedHistory(quotes, selectedProduct.id, "Retail");
   const lastObservation = selectedQuotes.filter((quote) => !quote.is_fallback).reduce((latest, quote) => quote.price_date > latest ? quote.price_date : latest, "");
   const channels = ["Intermediario", "Mayorista", "Minorista"];
 

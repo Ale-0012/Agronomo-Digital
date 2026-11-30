@@ -255,6 +255,7 @@ export default function Proyeccion() {
   const esLacteo = producto?.categoria === "Sector Lácteo y Ganadería";
   // Unidad de referencia
   const unidadRef = costo?.unidadReferencia;
+  const unidadRendimiento = costo?.unidadRendimiento ?? "qq";
   // Determinar la unidad que debe ingresar el usuario
   const unidadCantidad =
 
@@ -292,7 +293,7 @@ export default function Proyeccion() {
 
         costo.rendimiento +
 
-        " qq por manzana.";
+        ` ${unidadRendimiento} por manzana.`;
 
     } else if (unidadRef) {
 
@@ -554,7 +555,7 @@ export default function Proyeccion() {
           <p className="text-sm text-gray-500 mt-1">
 
             {costo.nombre}. {descripcionCosto}
-            {producto.id === "loroco" && " Año 1: establecimiento $4,500–$5,000; año 2 en adelante: mantenimiento $3,350–$3,800. El cálculo usa $3,400 y un rendimiento medio de 55 qq por manzana."}
+            {producto.id === "loroco" && " Año 1: establecimiento $4,500–$5,000; año 2 en adelante: mantenimiento $3,350–$3,800. El cálculo usa $3,400 y un rendimiento medio de 5,500 lb por manzana."}
 
           </p>
 
@@ -715,13 +716,13 @@ export default function Proyeccion() {
           {esCostoPorManzana ? (
             <>
               <div className="mt-5 bg-green-700 text-white rounded-xl p-4 flex justify-between items-center gap-3">
-                <span className="font-semibold">Rendimiento esperado por 1 manzana: {costo.rendimiento.toLocaleString("es-SV")} qq · Costo total por manzana</span>
+                <span className="font-semibold">Rendimiento esperado por 1 manzana: {costo.rendimiento.toLocaleString("es-SV")} {unidadRendimiento} · Costo total por manzana</span>
                 <span className="text-xl font-bold">{dinero(totalBase)}</span>
               </div>
 
               <div className="mt-3 bg-green-700 text-white rounded-xl p-4 flex justify-between items-center gap-3">
                 <span className="font-semibold">
-                  Rendimiento esperado: {(costo.rendimiento * factorCantidad).toLocaleString("es-SV")} qq · Total por {factorCantidad.toLocaleString("es-SV")} {factorCantidad === 1 ? "manzana" : "manzanas"}
+                  Rendimiento esperado: {(costo.rendimiento * factorCantidad).toLocaleString("es-SV")} {unidadRendimiento} · Total por {factorCantidad.toLocaleString("es-SV")} {factorCantidad === 1 ? "manzana" : "manzanas"}
                 </span>
                 <span className="text-xl font-bold">{dinero(total)}</span>
               </div>

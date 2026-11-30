@@ -5,6 +5,7 @@ import StatCard from "../components/StatCard";
 import { products } from "../data/products";
 import { COSTOS } from "../proyeccion/datosCosto";
 import {
+  averageQuotePrice,
   catalogReferenceQuotes,
   catalogReferenceTrend,
   fetchMarketPrices,
@@ -13,22 +14,22 @@ import {
 } from "../services/marketPrices";
 import { readFarmArea, subscribeFarmArea } from "../services/farmSettings";
 
-const productionPlans: Record<number, { costKey: string; quantity: number; unit: "quintal" | "libra" | "botella" | "caja" | "ciento" | "tonelada" | "carton"; perManzana?: boolean; lotCost?: boolean }> = {
+const productionPlans: Record<number, { costKey: string; quantity: number; unit: "quintal" | "libra" | "botella" | "caja" | "ciento" | "tonelada" | "carton"; perManzana?: boolean; costComparable?: boolean }> = {
   1: { costKey: "maiz", quantity: 70.81, unit: "quintal", perManzana: true },
   2: { costKey: "maiz", quantity: 70.81, unit: "quintal", perManzana: true },
   3: { costKey: "frijol", quantity: 17.72, unit: "quintal", perManzana: true },
   4: { costKey: "arroz", quantity: 168.64, unit: "quintal", perManzana: true },
-  5: { costKey: "tomate", quantity: 5, unit: "caja", lotCost: true },
-  6: { costKey: "chile", quantity: 5, unit: "caja", lotCost: true },
-  7: { costKey: "loroco", quantity: 55, unit: "quintal", perManzana: true },
+  5: { costKey: "tomate", quantity: 5, unit: "caja", costComparable: false },
+  6: { costKey: "chile", quantity: 5, unit: "caja", costComparable: false },
+  7: { costKey: "loroco", quantity: 5500, unit: "libra", perManzana: true },
   8: { costKey: "platano", quantity: 418.18, unit: "ciento", perManzana: true },
-  9: { costKey: "naranja", quantity: 5, unit: "caja", lotCost: true },
+  9: { costKey: "naranja", quantity: 150, unit: "ciento", perManzana: true },
   10: { costKey: "cafe", quantity: 60, unit: "quintal", perManzana: true },
-  11: { costKey: "cana", quantity: 1, unit: "tonelada", perManzana: true },
+  11: { costKey: "cana", quantity: 64, unit: "tonelada", perManzana: true },
   12: { costKey: "sorgo", quantity: 25.74, unit: "quintal", perManzana: true },
-  13: { costKey: "quesillo", quantity: 5, unit: "libra", lotCost: true },
-  14: { costKey: "queso", quantity: 5, unit: "libra", lotCost: true },
-  15: { costKey: "leche", quantity: 10, unit: "botella", lotCost: true },
+  13: { costKey: "quesillo", quantity: 5, unit: "libra" },
+  14: { costKey: "queso", quantity: 5, unit: "libra" },
+  15: { costKey: "leche", quantity: 10, unit: "botella" },
 };
 
 function productionCost(costKey: string, quantity: number): number | null {
@@ -104,7 +105,6 @@ function Dashboard() {
   const currentQuotes = reportedWholesale.length ? reportedWholesale : catalogReferenceQuotes(selectedProduct.id, "Wholesale");
   const retailQuotes = reportedRetail.length ? reportedRetail : catalogReferenceQuotes(selectedProduct.id, "Retail");
   const marketQuotes = currentQuotes;
-  const selectedPrice = marketQuotes.length ? moneyRange(marketQuotes.map((quote) => quote.usd_price)) : "$0";
   const plan = productionPlans[selectedProduct.id];
   const quantity = plan ? plan.quantity * (plan.perManzana ? farmArea : 1) : 0;
   const compatible = (candidateQuotes: MarketQuote[]) => plan ? candidateQuotes.flatMap((quote) => {
@@ -115,15 +115,21 @@ function Dashboard() {
   const retailIncome = compatible(retailQuotes);
   const incomeRange = wholesaleIncome.length ? wholesaleIncome : retailIncome;
   const income = incomeRange.length ? [Math.min(...incomeRange), Math.max(...incomeRange)] : null;
-  const costs = plan ? productionCost(plan.costKey, plan.perManzana ? farmArea : (plan.lotCost ? 1 : quantity)) : null;
+  const costs = plan && plan.costComparable !== false
+    ? productionCost(plan.costKey, plan.perManzana ? farmArea : quantity)
+    : null;
   const profit = income && costs !== null
     ? [income[0] - costs, income[1] - costs]
     : null;
   const quoteDate = marketQuotes[0]?.price_date;
+  const currentPrice = averageQuotePrice(marketQuotes);
+  const selectedPrice = currentPrice === undefined
+    ? "$0.00"
+    : `$${currentPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const trendUnit = currentQuotes[0]?.unit;
   const productQuotes = quotes.filter((quote) => quote.product_dashboard_id === selectedProduct.id && quote.price_type === "Wholesale");
   const byDate = new Map<string, number[]>();
-  productQuotes.filter((quote) => !trendUnit || quote.unit === trendUnit).forEach((quote) => {
+  productQuotes.filter((quote) => !quote.is_fallback && (!trendUnit || quote.unit === trendUnit)).forEach((quote) => {
     const values = byDate.get(quote.price_date) ?? [];
     values.push(quote.usd_price);
     byDate.set(quote.price_date, values);
@@ -134,7 +140,7 @@ function Dashboard() {
   })).sort((a, b) => a.day.localeCompare(b.day)).slice(-7);
   const priceData = observedPriceData.length >= 2
     ? observedPriceData
-    : catalogReferenceTrend(selectedProduct.id, "Wholesale").map(({ period, price }) => ({ day: period, price }));
+    : catalogReferenceTrend(selectedProduct.id, "Wholesale", currentPrice).map(({ period, price }) => ({ day: period, price }));
   const minPrice = Math.min(...priceData.map((item) => item.price));
   const maxPrice = Math.max(...priceData.map((item) => item.price));
 
@@ -165,9 +171,9 @@ function Dashboard() {
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard title="Ingresos estimados" value={income ? moneyRange(income) : "$0"} description={plan ? `${plan.perManzana ? `${Math.round(farmArea).toLocaleString("es-SV")} ${Math.round(farmArea) === 1 ? "manzana" : "manzanas"} · ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : `Lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}`}` : "Rendimiento comercial disponible"} icon={DollarSign} iconColor="#1B5E20" />
-        <StatCard title="Costos acumulados" value={costs === null ? "$0" : `$${Math.round(costs).toLocaleString("en-US")}`} description={plan ? plan.perManzana ? `Costo por ${Math.round(farmArea).toLocaleString("es-SV")} ${Math.round(farmArea) === 1 ? "manzana" : "manzanas"} según Proyección` : `Costo del lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : "Costo del modelo disponible"} icon={Wallet} iconColor="#D97706" />
-        <StatCard title="Ganancia estimada" value={profit ? moneyRange(profit) : "$0"} description="Ganancia estimada por manzana" icon={TrendingUp} iconColor="#0284C7" />
-        <StatCard title="Precio de mercado" value={selectedPrice} description={marketQuotes.length ? `Observación ${quoteDate} · ${marketQuotes[0].unit}` : "Sin observación publicada para este producto"} icon={Sprout} iconColor="#1B5E20" />
+        <StatCard title="Costos acumulados" value={costs === null ? plan?.costComparable === false ? "—" : "$0" : `$${Math.round(costs).toLocaleString("en-US")}`} description={plan?.costComparable === false ? "La referencia de producción corresponde a una manzana, no al lote." : plan ? plan.perManzana ? `Costo por ${Math.round(farmArea).toLocaleString("es-SV")} ${Math.round(farmArea) === 1 ? "manzana" : "manzanas"} según Proyección` : `Costo del lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : "Costo del modelo disponible"} icon={Wallet} iconColor="#D97706" />
+        <StatCard title="Ganancia estimada" value={profit ? moneyRange(profit) : plan?.costComparable === false ? "—" : "$0"} description={plan?.costComparable === false ? "Margen pendiente de un costo por lote comparable" : "Ganancia estimada por manzana"} icon={TrendingUp} iconColor="#0284C7" />
+        <StatCard title="Precio de mercado" value={selectedPrice} description={marketQuotes.some((quote) => quote.is_fallback) ? `Referencia ${quoteDate} · ${marketQuotes[0]?.unit}` : marketQuotes.length ? `Observación ${quoteDate} · ${marketQuotes[0].unit}` : "Sin observación publicada para este producto"} icon={Sprout} iconColor="#1B5E20" />
       </section>
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -175,9 +181,9 @@ function Dashboard() {
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="text-lg font-bold text-slate-800">Tendencia del precio</h2>
-              <p className="text-sm text-slate-400">{selectedProduct.name} · últimas observaciones reportadas</p>
+              <p className="text-sm text-slate-400">{selectedProduct.name} · {observedPriceData.length >= 2 ? "últimas observaciones reportadas" : "serie basada en el precio vigente"}</p>
             </div>
-            <span className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-[#1B5E20]">Observaciones reportadas</span>
+            <span className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-[#1B5E20]">{observedPriceData.length >= 2 ? "Observaciones reportadas" : "Serie de referencia"}</span>
           </div>
           <div className="mt-6 h-64">
             {priceData.length ? <div className="flex h-full items-end gap-2 sm:gap-4">

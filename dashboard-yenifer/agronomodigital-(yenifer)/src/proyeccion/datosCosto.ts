@@ -37,6 +37,7 @@ export type Costo = {
   notaFuente?: string;
   precioVenta?: number;
   notaPrecio?: string;
+  unidadRendimiento?: string;
 
 };
 
@@ -468,7 +469,8 @@ export const COSTOS: Record<string, Costo> = {
 
     nombre: "Loroco, mantenimiento",
 
-    rendimiento: 55,
+    rendimiento: 5500,
+    unidadRendimiento: "libras",
 
     admin: 0,
 
@@ -615,6 +617,7 @@ export const COSTOS: Record<string, Costo> = {
     nombre: "Plátano, mantenimiento",
 
     rendimiento: 418.18,
+    unidadRendimiento: "cientos",
 
     admin: 2,
 
@@ -706,7 +709,8 @@ export const COSTOS: Record<string, Costo> = {
 
     nombre: "Naranja, mantenimiento",
 
-    rendimiento: 403.42,
+    rendimiento: 150,
+    unidadRendimiento: "cientos",
 
     admin: 2,
 
@@ -938,7 +942,8 @@ export const COSTOS: Record<string, Costo> = {
 
     nombre: "Caña de Azúcar (referencia histórica)",
 
-    rendimiento: 0,
+    rendimiento: 64,
+    unidadRendimiento: "toneladas",
 
     admin: 0,
 
@@ -1148,7 +1153,7 @@ export const CATALOGO: Producto[] = [
 
   { id: "platano", nombre: "Plátano Maduro o Verde", categoria: "Hortalizas y Frutas", unidad: "Ciento", costo: "platano" },
 
-  { id: "naranja", nombre: "Naranja", categoria: "Hortalizas y Frutas", unidad: "Caja", costo: "naranja" },
+  { id: "naranja", nombre: "Naranja", categoria: "Hortalizas y Frutas", unidad: "Ciento", costo: "naranja" },
 
   { id: "cafe", nombre: "Café Cereza", categoria: "Cultivos Tradicionales y Agroexportación", unidad: "Quintal (100 lb)", costo: "cafe" },
 
