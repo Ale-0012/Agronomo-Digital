@@ -14,13 +14,13 @@ import {
 } from "../services/marketPrices";
 import { readFarmArea, subscribeFarmArea } from "../services/farmSettings";
 
-const productionPlans: Record<number, { costKey: string; quantity: number; unit: "quintal" | "libra" | "botella" | "caja" | "ciento" | "tonelada" | "carton"; perManzana?: boolean; costComparable?: boolean }> = {
+const productionPlans: Record<number, { costKey: string; quantity: number; unit: "quintal" | "libra" | "botella" | "caja" | "ciento" | "tonelada" | "carton"; perManzana?: boolean; daily?: boolean }> = {
   1: { costKey: "maiz", quantity: 70.81, unit: "quintal", perManzana: true },
   2: { costKey: "maiz", quantity: 70.81, unit: "quintal", perManzana: true },
   3: { costKey: "frijol", quantity: 17.72, unit: "quintal", perManzana: true },
   4: { costKey: "arroz", quantity: 168.64, unit: "quintal", perManzana: true },
-  5: { costKey: "tomate", quantity: 5, unit: "caja", costComparable: false },
-  6: { costKey: "chile", quantity: 5, unit: "caja", costComparable: false },
+  5: { costKey: "tomate", quantity: 1200, unit: "caja", perManzana: true },
+  6: { costKey: "chile", quantity: 900, unit: "caja", perManzana: true },
   7: { costKey: "loroco", quantity: 5500, unit: "libra", perManzana: true },
   8: { costKey: "platano", quantity: 418.18, unit: "ciento", perManzana: true },
   9: { costKey: "naranja", quantity: 150, unit: "ciento", perManzana: true },
@@ -29,7 +29,7 @@ const productionPlans: Record<number, { costKey: string; quantity: number; unit:
   12: { costKey: "sorgo", quantity: 25.74, unit: "quintal", perManzana: true },
   13: { costKey: "quesillo", quantity: 5, unit: "libra" },
   14: { costKey: "queso", quantity: 5, unit: "libra" },
-  15: { costKey: "leche", quantity: 10, unit: "botella" },
+  15: { costKey: "leche", quantity: 100, unit: "botella", daily: true },
 };
 
 function productionCost(costKey: string, quantity: number): number | null {
@@ -64,12 +64,12 @@ function priceMultiplier(unit: string, target: "quintal" | "ciento" | "libra" | 
 }
 
 function moneyRange(values: number[]): string {
-  const format = (value: number) => `$${Math.round(value).toLocaleString("en-US")}`;
+  const format = (value: number) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const low = Math.min(...values);
   const high = Math.max(...values);
   return low === high
     ? format(low)
-    : `$${Math.floor(low).toLocaleString("en-US")}–$${Math.ceil(high).toLocaleString("en-US")}`;
+    : `${format(low)}–${format(high)}`;
 }
 
 function unitLabel(unit: string, quantity: number): string {
@@ -115,7 +115,7 @@ function Dashboard() {
   const retailIncome = compatible(retailQuotes);
   const incomeRange = wholesaleIncome.length ? wholesaleIncome : retailIncome;
   const income = incomeRange.length ? [Math.min(...incomeRange), Math.max(...incomeRange)] : null;
-  const costs = plan && plan.costComparable !== false
+  const costs = plan
     ? productionCost(plan.costKey, plan.perManzana ? farmArea : quantity)
     : null;
   const profit = income && costs !== null
@@ -170,9 +170,9 @@ function Dashboard() {
       </section>
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Ingresos estimados" value={income ? moneyRange(income) : "$0"} description={plan ? `${plan.perManzana ? `${Math.round(farmArea).toLocaleString("es-SV")} ${Math.round(farmArea) === 1 ? "manzana" : "manzanas"} · ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : `Lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}`}` : "Rendimiento comercial disponible"} icon={DollarSign} iconColor="#1B5E20" />
-        <StatCard title="Costos acumulados" value={costs === null ? plan?.costComparable === false ? "—" : "$0" : `$${Math.round(costs).toLocaleString("en-US")}`} description={plan?.costComparable === false ? "La referencia de producción corresponde a una manzana, no al lote." : plan ? plan.perManzana ? `Costo por ${Math.round(farmArea).toLocaleString("es-SV")} ${Math.round(farmArea) === 1 ? "manzana" : "manzanas"} según Proyección` : `Costo del lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : "Costo del modelo disponible"} icon={Wallet} iconColor="#D97706" />
-        <StatCard title="Ganancia estimada" value={profit ? moneyRange(profit) : plan?.costComparable === false ? "—" : "$0"} description={plan?.costComparable === false ? "Margen pendiente de un costo por lote comparable" : "Ganancia estimada por manzana"} icon={TrendingUp} iconColor="#0284C7" />
+        <StatCard title="Ingresos estimados" value={income ? moneyRange(income) : "$0"} description={plan ? plan.perManzana ? `${Math.round(farmArea).toLocaleString("es-SV")} ${Math.round(farmArea) === 1 ? "manzana" : "manzanas"} · ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : plan.daily ? `Proyección diaria · ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : `Lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : "Rendimiento comercial disponible"} icon={DollarSign} iconColor="#1B5E20" />
+        <StatCard title="Costos acumulados" value={costs === null ? "$0" : moneyRange([costs])} description={plan ? plan.perManzana ? `Costo por ${Math.round(farmArea).toLocaleString("es-SV")} ${Math.round(farmArea) === 1 ? "manzana" : "manzanas"} según Proyección` : plan.daily ? `Costo diario de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : `Costo del lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : "Costo del modelo disponible"} icon={Wallet} iconColor="#D97706" />
+        <StatCard title="Ganancia estimada" value={profit ? moneyRange(profit) : "$0"} description={plan?.daily ? "Margen neto diario" : plan?.perManzana ? "Ganancia estimada por manzana" : plan ? `Ganancia estimada por lote de ${Math.round(quantity).toLocaleString("es-SV")} ${unitLabel(plan.unit, Math.round(quantity))}` : "Ganancia estimada"} icon={TrendingUp} iconColor="#0284C7" />
         <StatCard title="Precio de mercado" value={selectedPrice} description={marketQuotes.some((quote) => quote.is_fallback) ? `Referencia ${quoteDate} · ${marketQuotes[0]?.unit}` : marketQuotes.length ? `Observación ${quoteDate} · ${marketQuotes[0].unit}` : "Sin observación publicada para este producto"} icon={Sprout} iconColor="#1B5E20" />
       </section>
 

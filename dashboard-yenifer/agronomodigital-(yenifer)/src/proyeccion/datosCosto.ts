@@ -985,7 +985,7 @@ export const COSTOS: Record<string, Costo> = {
 
   quesillo: {
 
-    nombre: "Quesillo (referencia industrial histórica)",
+    nombre: "Quesillo (costo local de referencia)",
 
     rendimiento: 0,
 
@@ -997,27 +997,27 @@ export const COSTOS: Record<string, Costo> = {
 
     alquiler: 0,
 
-    directo: 1.43,
+    directo: 3.10,
 
-    total: 1.43,
+    total: 3.10,
 
     unidadReferencia: "libra",
 
     tipoCosto: "procesamiento",
 
-    notaFuente: "Costo industrial histórico 2004-2009; no necesariamente corresponde al quesillo pupusero actual.",
+    notaFuente: "Costo unitario local de referencia solicitado: $3.10 por libra. Se escala linealmente con la cantidad del lote y no sustituye un costo documentado del productor.",
 
     secciones: [
 
       {
 
-        titulo: "Costo industrial (referencia histórica)",
+        titulo: "Costo local de referencia por libra",
 
         subtotal: 1.43,
 
         filas: [
 
-          ["Costo industrial reportado (2004-2009)", "1 libra", 1.43, 1.43],
+          ["Costo de materia prima e insumos (referencia)", "1 libra", 3.10, 3.10],
 
         ],
 
@@ -1073,7 +1073,7 @@ export const COSTOS: Record<string, Costo> = {
 
   leche: {
 
-    nombre: "Leche Cruda (costo de producción reportado por botella; referencia 2026)",
+    nombre: "Leche Cruda (costo promedio local de referencia por botella)",
 
     rendimiento: 0,
 
@@ -1085,27 +1085,27 @@ export const COSTOS: Record<string, Costo> = {
 
     alquiler: 0,
 
-    directo: 0.42,
+    directo: 0.35,
 
-    total: 0.42,
+    total: 0.35,
 
     unidadReferencia: "botella",
 
     tipoCosto: "unitario",
 
-    notaFuente: "Costo de producción reportado en 2026: $0.40 a $0.42 por botella en invierno normal. $0.42 es el extremo superior reportado; no es precio de mercado ni costo verificado para una finca. No convertir a litros sin documentar capacidad.",
+    notaFuente: "Costo promedio local de referencia solicitado: $0.35 por botella. Se escala linealmente con la proyección diaria y no sustituye un costo documentado de la finca. No convertir a litros sin documentar capacidad.",
 
     secciones: [
 
       {
 
-        titulo: "Costo de producción (referencia 2026)",
+        titulo: "Costo unitario de referencia",
 
         subtotal: 0.42,
 
         filas: [
 
-          ["Costo normal reportado", "1 botella", 0.42, 0.42],
+          ["Costo promedio de referencia", "1 botella", 0.35, 0.35],
 
         ],
 
