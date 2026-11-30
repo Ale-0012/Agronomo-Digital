@@ -1,11 +1,34 @@
-import { useState, type FormEvent } from "react";
+import { Component, useState, type ErrorInfo, type FormEvent, type ReactNode } from "react";
 import { AtSign, Leaf, LockKeyhole, Mail, UserRound } from "lucide-react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { login, register } from "../services/authService";
 import { ApiError } from "../services/httpClient";
 import { getAccessToken } from "../services/session";
 
-function Login() {
+type LoginBoundaryProps = { children: ReactNode };
+type LoginBoundaryState = { hasError: boolean };
+
+class LoginRenderBoundary extends Component<LoginBoundaryProps, LoginBoundaryState> {
+  state: LoginBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): LoginBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("No se pudo mostrar la vista de acceso.", error, info);
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return <main role="alert">Ocurrió un problema al mostrar el formulario. Recarga la página para intentarlo de nuevo.</main>;
+    }
+
+    return this.props.children;
+  }
+}
+
+function LoginForm() {
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -102,7 +125,7 @@ function Login() {
               <label htmlFor="register-name">Nombre completo</label>
               <div className="login-input-wrap"><UserRound size={18} aria-hidden="true" /><input id="register-name" name="name" type="text" placeholder="Tu nombre completo" autoComplete="name" minLength={2} maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} required /></div>
               <label htmlFor="register-username">Nombre de usuario</label>
-              <div className="login-input-wrap"><UserRound size={18} aria-hidden="true" /><input id="register-username" name="username" type="text" placeholder="Ej. agricultor" autoComplete="username" minLength={3} maxLength={30} pattern="[a-zA-Z][a-zA-Z0-9._-]*" value={username} onChange={(event) => setUsername(event.target.value)} required /></div>
+              <div className="login-input-wrap"><UserRound size={18} aria-hidden="true" /><input id="register-username" name="username" type="text" placeholder="Ej. agricultor" autoComplete="username" minLength={3} maxLength={30} pattern="^[a-zA-Z][a-zA-Z0-9._\-]*$" value={username} onChange={(event) => setUsername(event.target.value)} required /></div>
               <label htmlFor="register-email">Correo electrónico</label>
               <div className="login-input-wrap"><AtSign size={18} aria-hidden="true" /><input id="register-email" name="email" type="email" placeholder="tucorreo@ejemplo.com" autoComplete="email" maxLength={150} value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
             </>}
@@ -159,4 +182,10 @@ function Login() {
   );
 }
 
-export default Login;
+export default function Login() {
+  return (
+    <LoginRenderBoundary>
+      <LoginForm />
+    </LoginRenderBoundary>
+  );
+}
