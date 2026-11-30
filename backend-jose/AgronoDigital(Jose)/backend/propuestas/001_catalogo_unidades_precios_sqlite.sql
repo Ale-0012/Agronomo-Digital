@@ -1,0 +1,9 @@
+-- MIGRACIÓN SUPERSEDIDA. NO EJECUTAR.
+--
+-- Este borrador reasignaba las identidades de los IDs históricos 11–14 a
+-- productos maestros. La decisión vigente conserva esas identidades y crea
+-- productos internos nuevos con mapeo independiente. La implementación nueva
+-- está en 002_catalogo_estable_unidades_precios_sqlite.sql.
+--
+-- Se conserva este marcador para evitar que herramientas o instrucciones
+-- antiguas apliquen accidentalmente el borrador incompatible.
