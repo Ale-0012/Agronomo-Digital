@@ -25,7 +25,37 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
+function isJsonContentType(contentType: string): boolean {
+  return /^(application\/json|[\w.+-]+\/[\w.+-]*\+json)(?:\s*;|$)/i.test(contentType);
+}
+
+async function readJsonResponse(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!isJsonContentType(contentType)) {
+    throw new ApiError(response.status, "La respuesta no contiene JSON.");
+  }
+
+  const body = await response.text();
+  const normalizedBody = body.replace(/^\uFEFF/, "").trimStart();
+  if (!normalizedBody || normalizedBody.startsWith("<")) {
+    throw new ApiError(response.status, "La respuesta está vacía o contiene HTML.");
+  }
+
+  try {
+    return JSON.parse(body) as unknown;
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new ApiError(response.status, "La respuesta no contiene JSON válido.");
+    }
+    throw error;
+  }
+}
+
 export async function requestJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (!isApiConfigured()) throw new ApiError(503, "El servicio no está configurado.");
+
   const headers = new Headers({ Accept: "application/json" });
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
 
@@ -38,30 +68,46 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method ?? "GET",
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: options.signal,
-  });
+  const controller = new AbortController();
+  const abortFromCaller = () => controller.abort();
+  if (options.signal?.aborted) controller.abort();
+  else options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  let payload: unknown;
   try {
-    payload = await response.json();
-  } catch {
-    throw new ApiError(response.status, "No se pudo procesar la respuesta.");
-  }
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        method: options.method ?? "GET",
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      if (controller.signal.aborted) throw new ApiError(408, "La solicitud agotó el tiempo de espera.");
+      throw error;
+    }
 
-  if (!response.ok) {
-    const message =
-      payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
-        ? payload.error
-        : `No se pudo completar la solicitud (HTTP ${response.status}).`;
-    if (options.authenticated && response.status === 401) expireSession();
-    throw new ApiError(response.status, message);
-  }
+    if (!response) throw new ApiError(502, "No se recibió una respuesta.");
+    if (!response.ok) {
+      if (options.authenticated && response.status === 401) expireSession();
+      throw new ApiError(response.status, `No se pudo completar la solicitud (HTTP ${response.status}).`);
+    }
 
-  return payload as T;
+    try {
+      return await readJsonResponse(response) as T;
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      if (controller.signal.aborted && !(error instanceof ApiError)) {
+        throw new ApiError(408, "La solicitud agotó el tiempo de espera.");
+      }
+      throw error;
+    }
+  } finally {
+    clearTimeout(timeoutId);
+    options.signal?.removeEventListener("abort", abortFromCaller);
+  }
 }
 
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {

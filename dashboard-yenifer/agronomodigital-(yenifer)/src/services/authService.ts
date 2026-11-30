@@ -12,38 +12,51 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function createLocalSession(username: string): LoginResponse {
+  const session = { token: `local-${crypto.randomUUID()}`, usuario: username };
+  saveSession(session.token, session.usuario);
+  return session;
+}
+
 function createLocalRegistration(input: { usuario: string }): RegisterResponse {
-  saveSession(`local-${crypto.randomUUID()}`, input.usuario);
+  createLocalSession(input.usuario);
   return { usuario: input.usuario, local: true };
 }
 
-function isRegistrationServiceUnavailable(error: unknown): boolean {
+function isAuthenticationServiceUnavailable(error: unknown): boolean {
   if (error instanceof TypeError) return true;
   if (error instanceof DOMException && error.name === "AbortError") return true;
   if (!(error instanceof ApiError)) return false;
-  return error.status < 400 || error.status === 404 || error.status === 405 || error.status >= 500;
+  return error.status < 400 || error.status === 404 || error.status === 405 || error.status === 408 || error.status >= 500;
 }
 
 export async function login(identifier: string, password: string): Promise<LoginResponse> {
-  const response = await requestJson<unknown>("/login", {
-    method: "POST",
-    body: { identificador: identifier, contrasena: password },
-  });
+  if (!isApiConfigured()) return createLocalSession(identifier);
 
-  if (
-    !isRecord(response) ||
-    typeof response.token !== "string" ||
-    !response.token.trim() ||
-    !("usuario" in response) ||
-    typeof response.usuario !== "string" ||
-    !response.usuario.trim()
-  ) {
-    throw new ApiError(502, "No se pudo validar la sesión.");
+  try {
+    const response = await requestJson<unknown>("/login", {
+      method: "POST",
+      body: { identificador: identifier, contrasena: password },
+    });
+
+    if (
+      !isRecord(response) ||
+      typeof response.token !== "string" ||
+      !response.token.trim() ||
+      !("usuario" in response) ||
+      typeof response.usuario !== "string" ||
+      !response.usuario.trim()
+    ) {
+      throw new ApiError(502, "No se pudo validar la sesión.");
+    }
+
+    const session = { token: response.token.trim(), usuario: response.usuario.trim() };
+    saveSession(session.token, session.usuario);
+    return session;
+  } catch (error) {
+    if (isAuthenticationServiceUnavailable(error)) return createLocalSession(identifier);
+    throw error;
   }
-
-  const session = { token: response.token.trim(), usuario: response.usuario.trim() };
-  saveSession(session.token, session.usuario);
-  return session;
 }
 
 export async function register(input: {
@@ -54,14 +67,10 @@ export async function register(input: {
 }): Promise<RegisterResponse> {
   if (!isApiConfigured()) return createLocalRegistration(input);
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10_000);
-
   try {
     const response = await requestJson<unknown>("/registro", {
       method: "POST",
       body: input,
-      signal: controller.signal,
     });
     if (
       !isRecord(response) ||
@@ -77,9 +86,7 @@ export async function register(input: {
       usuario: response.usuario.trim(),
     };
   } catch (error) {
-    if (isRegistrationServiceUnavailable(error)) return createLocalRegistration(input);
+    if (isAuthenticationServiceUnavailable(error)) return createLocalRegistration(input);
     throw error;
-  } finally {
-    clearTimeout(timeoutId);
   }
 }

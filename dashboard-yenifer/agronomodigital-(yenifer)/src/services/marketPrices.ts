@@ -68,69 +68,88 @@ export function catalogReferenceQuotes(productId: number, priceType: MarketQuote
   }));
 }
 
-function useLocalPriceReferences(reason: string, details?: unknown): MarketQuote[] {
+function emptyPriceFallback(reason: string, details?: unknown): MarketQuote[] {
   console.warn(`No se pudieron cargar los precios; se usarán referencias locales. ${reason}`, details ?? "");
   return [];
 }
 
 export async function fetchMarketPrices(signal?: AbortSignal): Promise<MarketQuote[]> {
-  let response: Response;
+  if (!baseUrl) return emptyPriceFallback("El servicio no está configurado.");
+
+  const controller = new AbortController();
+  const abortFromCaller = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", abortFromCaller, { once: true });
+  const timeoutId = setTimeout(() => controller.abort(), 10_000);
+
   try {
-    response = await fetch(`${baseUrl}/precios/mercado`, {
-      headers: { Accept: "application/json" },
-      signal,
-    });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return useLocalPriceReferences("Falló la conexión.", error);
-  }
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl}/precios/mercado`, {
+        headers: { Accept: "application/json" },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return emptyPriceFallback(
+        controller.signal.aborted ? "La solicitud agotó el tiempo de espera." : "Falló la conexión.",
+        error,
+      );
+    }
 
-  if (!response || !response.ok) {
-    return useLocalPriceReferences(`La solicitud respondió HTTP ${response?.status ?? "desconocido"}.`);
-  }
+    if (!response || !response.ok) {
+      return emptyPriceFallback(`La solicitud respondió HTTP ${response?.status ?? "desconocido"}.`);
+    }
 
-  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
-  const hasJsonContentType = /^(application\/json|[\w.+-]+\/[\w.+-]*\+json)(?:\s*;|$)/i.test(contentType);
-  if (!hasJsonContentType) return useLocalPriceReferences("La respuesta no indica contenido JSON.");
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    const hasJsonContentType = /^(application\/json|[\w.+-]+\/[\w.+-]*\+json)(?:\s*;|$)/i.test(contentType);
+    if (!hasJsonContentType) return emptyPriceFallback("La respuesta no indica contenido JSON.");
 
-  let body: string;
-  try {
-    body = await response.text();
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return useLocalPriceReferences("No se pudo leer la respuesta.", error);
-  }
+    let body: string;
+    try {
+      body = await response.text();
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return emptyPriceFallback(
+        controller.signal.aborted ? "La solicitud agotó el tiempo de espera." : "No se pudo leer la respuesta.",
+        error,
+      );
+    }
 
-  if (!body.trim() || body.trimStart().startsWith("<")) {
-    return useLocalPriceReferences("La respuesta está vacía o contiene HTML.");
-  }
+    if (!body.trim() || body.trimStart().startsWith("<")) {
+      return emptyPriceFallback("La respuesta está vacía o contiene HTML.");
+    }
 
-  let payload: unknown;
-  try {
-    payload = JSON.parse(body);
-  } catch (error) {
-    if (error instanceof SyntaxError) return useLocalPriceReferences("La respuesta no contiene JSON válido.", error);
-    throw error;
-  }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body);
+    } catch (error) {
+      if (error instanceof SyntaxError) return emptyPriceFallback("La respuesta no contiene JSON válido.", error);
+      throw error;
+    }
 
-  if (!payload || typeof payload !== "object" || !("quotes" in payload) || !Array.isArray(payload.quotes)) {
-    return useLocalPriceReferences("La respuesta no contiene una lista de precios válida.");
+    if (!payload || typeof payload !== "object" || !("quotes" in payload) || !Array.isArray(payload.quotes)) {
+      return emptyPriceFallback("La respuesta no contiene una lista de precios válida.");
+    }
+    return payload.quotes.filter((quote): quote is MarketQuote => {
+      if (!quote || typeof quote !== "object") return false;
+      const row = quote as Partial<MarketQuote>;
+      return Number.isInteger(row.product_dashboard_id) &&
+        typeof row.product_name === "string" &&
+        typeof row.commodity === "string" &&
+        typeof row.market === "string" &&
+        typeof row.price_type === "string" &&
+        typeof row.unit === "string" &&
+        typeof row.price_date === "string" &&
+        typeof row.price === "number" &&
+        Number.isFinite(row.price) &&
+        typeof row.usd_price === "number" &&
+        Number.isFinite(row.usd_price);
+    }).map(normalizeCommercialUnit);
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener("abort", abortFromCaller);
   }
-  return payload.quotes.filter((quote): quote is MarketQuote => {
-    if (!quote || typeof quote !== "object") return false;
-    const row = quote as Partial<MarketQuote>;
-    return Number.isInteger(row.product_dashboard_id) &&
-      typeof row.product_name === "string" &&
-      typeof row.commodity === "string" &&
-      typeof row.market === "string" &&
-      typeof row.price_type === "string" &&
-      typeof row.unit === "string" &&
-      typeof row.price_date === "string" &&
-      typeof row.price === "number" &&
-      Number.isFinite(row.price) &&
-      typeof row.usd_price === "number" &&
-      Number.isFinite(row.usd_price);
-  }).map(normalizeCommercialUnit);
 }
 
 function normalizeCommercialUnit(quote: MarketQuote): MarketQuote {
