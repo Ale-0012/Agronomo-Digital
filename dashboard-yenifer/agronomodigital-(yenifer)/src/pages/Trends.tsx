@@ -139,7 +139,7 @@ export default function Trends() {
         </p>
       </section>
 
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-2" aria-label="Gráficas de tendencias reportadas">
+      <section className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2" aria-label="Gráficas de tendencias reportadas">
         <TrendChart
           title="Tendencia mayorista"
           unit={wholesaleUnit}
@@ -190,16 +190,16 @@ function TrendChart({
   color: string;
 }) {
   return (
-    <article className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm md:p-6">
+    <article className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm md:p-6">
       <div className="mb-4">
         <h2 className="text-lg font-bold text-slate-800">{title}</h2>
         <p className="mt-1 text-sm text-slate-500">Valores por {unit}</p>
       </div>
-      <div className="h-64 w-full" role="img" aria-label={`${title} observada por ${unit}`}>
+      <div className="h-64 w-full min-w-0 max-w-full overflow-hidden" role="img" aria-label={`${title} observada por ${unit}`}>
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={series} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+          <LineChart data={series} margin={{ top: 8, right: 32, left: 8, bottom: 0 }}>
             <CartesianGrid stroke="#e8eee9" strokeDasharray="4 4" />
-            <XAxis dataKey="period" tickLine={false} axisLine={false} />
+            <XAxis dataKey="period" interval="preserveStartEnd" minTickGap={8} tickLine={false} axisLine={false} />
             <YAxis width={70} tickFormatter={(value: number) => currency(value)} tickLine={false} axisLine={false} />
             <Tooltip formatter={(value) => [currency(Number(value)), `Por ${unit}`]} />
             <Line type="monotone" dataKey="price" stroke={color} strokeWidth={3} dot={{ r: 4, fill: color }} activeDot={{ r: 6 }} />

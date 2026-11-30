@@ -176,8 +176,8 @@ function Dashboard() {
         <StatCard title="Precio de mercado" value={selectedPrice} description={marketQuotes.some((quote) => quote.is_fallback) ? `Referencia ${quoteDate} · ${marketQuotes[0]?.unit}` : marketQuotes.length ? `Observación ${quoteDate} · ${marketQuotes[0].unit}` : "Sin observación publicada para este producto"} icon={Sprout} iconColor="#1B5E20" />
       </section>
 
-      <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm xl:col-span-2">
+      <section className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-100 bg-white p-5 shadow-sm xl:col-span-2">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="text-lg font-bold text-slate-800">Tendencia del precio</h2>
@@ -185,18 +185,18 @@ function Dashboard() {
             </div>
             <span className="rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-[#1B5E20]">{observedPriceData.length >= 2 ? "Observaciones reportadas" : "Serie de referencia"}</span>
           </div>
-          <div className="mt-6 h-64">
-            {priceData.length ? <div className="flex h-full items-end gap-2 sm:gap-4">
+          <div className="mt-6 h-64 w-full min-w-0 max-w-full overflow-hidden">
+            {priceData.length ? <div className="flex h-full w-full min-w-0 items-end gap-0.5 sm:gap-4">
               {priceData.map((item) => {
                 const spread = maxPrice - minPrice;
                 const height = `${spread === 0 ? 65 : Math.max(12, 28 + ((item.price - minPrice) / spread) * 68)}%`;
                 return (
-                  <div key={item.day} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                    <span className="text-xs font-medium text-slate-500">${item.price.toFixed(2)}</span>
+                  <div key={item.day} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+                    <span className="w-full min-w-0 break-all text-center text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">${item.price.toFixed(2)}</span>
                     <div className="flex h-full w-full items-end">
                       <div className="w-full rounded-t-lg bg-[#1B5E20] transition hover:bg-[#D97706]" style={{ height }} />
                     </div>
-                    <span className="text-xs text-slate-400">{item.day.slice(5)}</span>
+                    <span className="min-w-0 break-all text-center text-[9px] leading-none text-slate-400 sm:text-xs">{item.day.slice(5)}</span>
                   </div>
                 );
               })}
