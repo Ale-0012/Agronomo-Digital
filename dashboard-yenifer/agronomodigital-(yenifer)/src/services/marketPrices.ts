@@ -68,15 +68,53 @@ export function catalogReferenceQuotes(productId: number, priceType: MarketQuote
   }));
 }
 
+function useLocalPriceReferences(reason: string, details?: unknown): MarketQuote[] {
+  console.warn(`No se pudieron cargar los precios; se usarán referencias locales. ${reason}`, details ?? "");
+  return [];
+}
+
 export async function fetchMarketPrices(signal?: AbortSignal): Promise<MarketQuote[]> {
-  const response = await fetch(`${baseUrl}/precios/mercado`, {
-    headers: { Accept: "application/json" },
-    signal,
-  });
-  if (!response.ok) throw new Error(`Ingesta de precios respondió HTTP ${response.status}.`);
-  const payload: unknown = await response.json();
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/precios/mercado`, {
+      headers: { Accept: "application/json" },
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return useLocalPriceReferences("Falló la conexión.", error);
+  }
+
+  if (!response || !response.ok) {
+    return useLocalPriceReferences(`La solicitud respondió HTTP ${response?.status ?? "desconocido"}.`);
+  }
+
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  const hasJsonContentType = /^(application\/json|[\w.+-]+\/[\w.+-]*\+json)(?:\s*;|$)/i.test(contentType);
+  if (!hasJsonContentType) return useLocalPriceReferences("La respuesta no indica contenido JSON.");
+
+  let body: string;
+  try {
+    body = await response.text();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return useLocalPriceReferences("No se pudo leer la respuesta.", error);
+  }
+
+  if (!body.trim() || body.trimStart().startsWith("<")) {
+    return useLocalPriceReferences("La respuesta está vacía o contiene HTML.");
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body);
+  } catch (error) {
+    if (error instanceof SyntaxError) return useLocalPriceReferences("La respuesta no contiene JSON válido.", error);
+    throw error;
+  }
+
   if (!payload || typeof payload !== "object" || !("quotes" in payload) || !Array.isArray(payload.quotes)) {
-    throw new Error("La ingesta devolvió un catálogo de precios inválido.");
+    return useLocalPriceReferences("La respuesta no contiene una lista de precios válida.");
   }
   return payload.quotes.filter((quote): quote is MarketQuote => {
     if (!quote || typeof quote !== "object") return false;
