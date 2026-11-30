@@ -1,9 +1,12 @@
 import importlib.util
+import logging
 import re
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger("uvicorn.error")
 
 try:
     from data_service import (
@@ -75,7 +78,8 @@ class PrecioIngestaRequest(BaseModel):
 
 @app.get("/health")
 def health_check():
-    return {
+    logger.info("GET /health recibido")
+    response = {
         "status": "ok",
         "servicio": "backend-ingesta-de-datos",
         "backend_destino": BACKEND_URL,
@@ -85,6 +89,8 @@ def health_check():
             "prophet": HAS_PROPHET,
         },
     }
+    logger.info("GET /health completado: HTTP 200")
+    return response
 
 
 @app.get("/catalogo")
@@ -218,9 +224,15 @@ def validar_payload_precio(item: PrecioIngestaRequest):
 def sincronizar_precios_backend(
     request: Request,
 ):
+    client_host = request.client.host if request.client else "desconocido"
+    logger.info("POST /sync/precios recibido desde %s", client_host)
     if request.client and request.client.host not in {"127.0.0.1", "::1", "localhost", "testclient"}:
+        logger.warning("POST /sync/precios rechazado desde %s: HTTP 403", client_host)
         raise HTTPException(status_code=403, detail="La sincronización solo se permite desde localhost.")
     try:
-        return ingestar_precios_wfp()
+        response = ingestar_precios_wfp()
+        logger.info("POST /sync/precios completado: HTTP 200")
+        return response
     except Exception as exc:
+        logger.exception("POST /sync/precios falló: HTTP 502")
         raise HTTPException(status_code=502, detail=f"No se completó la ingesta WFP/HDX: {exc}") from exc

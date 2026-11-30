@@ -62,6 +62,7 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
   if (options.authenticated) {
     const token = getAccessToken();
     if (!token) {
+      console.warn(`[AgrónomoDigital] ${options.method ?? "GET"} ${path}: no hay sesión activa; se requiere autenticación.`);
       expireSession();
       throw new ApiError(401, "La sesión no está activa. Inicia sesión nuevamente.");
     }
@@ -77,6 +78,7 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
   try {
     let response: Response;
     try {
+      console.info(`[AgrónomoDigital] Iniciando petición ${options.method ?? "GET"} ${path}.`);
       response = await fetch(`${API_BASE_URL}${path}`, {
         method: options.method ?? "GET",
         headers,
@@ -90,8 +92,12 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
     }
 
     if (!response) throw new ApiError(502, "No se recibió una respuesta.");
+    console.info(`[AgrónomoDigital] Respuesta ${options.method ?? "GET"} ${path}: HTTP ${response.status}.`);
     if (!response.ok) {
-      if (options.authenticated && response.status === 401) expireSession();
+      if (response.status === 401) {
+        console.warn(`[AgrónomoDigital] ${options.method ?? "GET"} ${path}: sesión expirada (HTTP 401).`);
+        if (options.authenticated) expireSession();
+      }
       throw new ApiError(response.status, `No se pudo completar la solicitud (HTTP ${response.status}).`);
     }
 

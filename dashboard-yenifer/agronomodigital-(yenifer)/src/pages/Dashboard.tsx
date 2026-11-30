@@ -91,7 +91,10 @@ function Dashboard() {
   const [quotes, setQuotes] = useState<MarketQuote[]>([]);
   const [marketError, setMarketError] = useState("");
   const [farmArea, setFarmArea] = useState(readFarmArea);
-  useEffect(() => subscribeFarmArea(setFarmArea), []);
+  useEffect(() => subscribeFarmArea((area) => {
+    console.info("[AgrónomoDigital] Dashboard recibió actualización del terreno.", { manzanas: area });
+    setFarmArea(area);
+  }), []);
   useEffect(() => {
     const controller = new AbortController();
     fetchMarketPrices(controller.signal).then(setQuotes).catch((error: unknown) => {

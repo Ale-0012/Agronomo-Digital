@@ -28,15 +28,15 @@ export function crearApp(): Application {
     app.use(
         pinoHttp({
             logger,
-            // Las peticiones correctas van a debug para no llenar el log.
-            autoLogging: {
-                ignore: (req) => (req.res?.statusCode ?? 0) < 400
-            },
             customLogLevel: (_req, res, err) => {
                 if (err || res.statusCode >= 500) return 'error';
                 if (res.statusCode >= 400) return 'warn';
-                return 'debug';
-            }
+                return 'info';
+            },
+            customSuccessMessage: (req, res) =>
+                `${req.method} ${req.url} ${res.statusCode}`,
+            customErrorMessage: (req, res) =>
+                `${req.method} ${req.url} ${res.statusCode}`
         })
     );
 

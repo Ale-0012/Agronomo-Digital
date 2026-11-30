@@ -8,8 +8,12 @@ import db from './db';
 const app = crearApp();
 
 const servidor = app.listen(env.PUERTO, () => {
+    const address = servidor.address();
+    const puertoReal = typeof address === 'object' && address !== null
+        ? address.port
+        : env.PUERTO;
     logger.info(
-        { puerto: env.PUERTO, entorno: env.NODE_ENV },
+        { puerto: puertoReal, entorno: env.NODE_ENV },
         'servidor escuchando'
     );
 });

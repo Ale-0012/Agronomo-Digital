@@ -30,6 +30,7 @@ export type MarketTrendPoint = { period: string; price: number };
 const configuredBaseUrl = import.meta.env.VITE_INGESTA_API_BASE_URL?.trim();
 const defaultBaseUrl = import.meta.env.DEV ? "http://127.0.0.1:8000" : "";
 const baseUrl = (configuredBaseUrl || defaultBaseUrl).replace(/\/+$/, "");
+const loggedReferenceFallbacks = new Set<string>();
 const referenceTrendDates = [
   "2026-08-28",
   "2026-09-10",
@@ -59,6 +60,14 @@ export function catalogReferenceQuotes(productId: number, priceType: MarketQuote
   const reference = demonstrationPrices[productId];
   if (!product || !reference) return [];
 
+  const fallbackKey = `${productId}:${priceType}`;
+  if (!loggedReferenceFallbacks.has(fallbackKey)) {
+    loggedReferenceFallbacks.add(fallbackKey);
+    console.info("[AgrónomoDigital] Usando referencias locales de respaldo para precios.", {
+      producto: product.name,
+      tipoPrecio: priceType,
+    });
+  }
   const low = priceType === "Retail" ? reference.retail : reference.wholesale;
   const high = priceType === "Retail" ? reference.retailHigh : reference.wholesaleHigh;
   return Array.from(new Set([low, high].filter((value): value is number => typeof value === "number"))).map((price) => ({
@@ -112,7 +121,7 @@ export function averageQuotePrice(quotes: MarketQuote[]): number | undefined {
 }
 
 function emptyPriceFallback(reason: string, details?: unknown): MarketQuote[] {
-  console.warn(`No se pudieron cargar los precios; se usarán referencias locales. ${reason}`, details ?? "");
+  console.warn(`[AgrónomoDigital] No se pudieron cargar los precios; el dashboard usará referencias locales. ${reason}`, details ?? "");
   return [];
 }
 
@@ -128,6 +137,7 @@ export async function fetchMarketPrices(signal?: AbortSignal): Promise<MarketQuo
   try {
     let response: Response;
     try {
+      console.info("[AgrónomoDigital] Iniciando petición GET /precios/mercado.");
       response = await fetch(`${baseUrl}/precios/mercado`, {
         headers: { Accept: "application/json" },
         signal: controller.signal,
@@ -140,6 +150,7 @@ export async function fetchMarketPrices(signal?: AbortSignal): Promise<MarketQuo
       );
     }
 
+    console.info(`[AgrónomoDigital] Respuesta GET /precios/mercado: HTTP ${response?.status ?? "desconocido"}.`);
     if (!response || !response.ok) {
       return emptyPriceFallback(`La solicitud respondió HTTP ${response?.status ?? "desconocido"}.`);
     }
@@ -174,7 +185,7 @@ export async function fetchMarketPrices(signal?: AbortSignal): Promise<MarketQuo
     if (!payload || typeof payload !== "object" || !("quotes" in payload) || !Array.isArray(payload.quotes)) {
       return emptyPriceFallback("La respuesta no contiene una lista de precios válida.");
     }
-    return payload.quotes.filter((quote): quote is MarketQuote => {
+    const quotes = payload.quotes.filter((quote): quote is MarketQuote => {
       if (!quote || typeof quote !== "object") return false;
       const row = quote as Partial<MarketQuote>;
       return Number.isInteger(row.product_dashboard_id) &&
@@ -189,6 +200,8 @@ export async function fetchMarketPrices(signal?: AbortSignal): Promise<MarketQuo
         typeof row.usd_price === "number" &&
         Number.isFinite(row.usd_price);
     }).map(normalizeCommercialUnit);
+    console.info("[AgrónomoDigital] Precios de mercado procesados.", { cantidad: quotes.length });
+    return quotes;
   } finally {
     clearTimeout(timeoutId);
     signal?.removeEventListener("abort", abortFromCaller);

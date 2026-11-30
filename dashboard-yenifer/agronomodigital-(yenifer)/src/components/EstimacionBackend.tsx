@@ -82,13 +82,25 @@ export default function EstimacionBackend({ product, surface }: { product: Catal
     setSubmitError("");
     setResult(null);
     try {
-      setResult(await createEstimation({
+      console.info("[AgrónomoDigital] Calculando estimación de insumos.", {
+        productoId: backendProductId,
+        superficie: surfaceNumber,
+        unidadSuperficie: "manzana",
+        fuenteId: Number(sourceId),
+      });
+      const estimation = await createEstimation({
         id_producto: backendProductId,
         superficie: surfaceNumber,
         unidad_superficie: "manzana",
         id_fuente: Number(sourceId),
-      }));
+      });
+      console.info("[AgrónomoDigital] Respuesta de estimación de insumos recibida.", {
+        totalEstimado: estimation.total_estimado,
+        cantidadInsumos: estimation.detalle.length,
+      });
+      setResult(estimation);
     } catch (error) {
+      console.error("[AgrónomoDigital] Error al calcular la estimación de insumos.", error);
       setSubmitError(mensajeError(error));
     } finally {
       setSubmitting(false);

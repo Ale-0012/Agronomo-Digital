@@ -50,6 +50,33 @@ npm run dev
 
 Abre la URL local que Vite indique en la terminal, normalmente `http://localhost:5173`.
 
+## Iniciar los tres servicios integrados
+
+Para ver los logs de cada servicio durante la demostración, abre tres terminales de PowerShell desde la raíz del repositorio:
+
+1. **Backend Express** (API principal, `http://localhost:3003`):
+
+   ```powershell
+   cd "backend-jose\AgronoDigital(Jose)\backend"
+   npm run dev
+   ```
+
+2. **Servicio de Ingesta** (`http://127.0.0.1:8000`):
+
+   ```powershell
+   cd "backend-ingesta\src"
+   python -m uvicorn app:app --host 127.0.0.1 --port 8000
+   ```
+
+3. **Frontend** (Vite, normalmente `http://localhost:5173`):
+
+   ```powershell
+   cd "dashboard-yenifer\agronomodigital-(yenifer)"
+   npm run dev
+   ```
+
+Las URLs predeterminadas del frontend apuntan a Express en el puerto `3003` y a Ingesta en `8000`; el servicio de Ingesta también envía sus sincronizaciones al backend en `3003`. Si cambias alguno de esos puertos, actualiza las variables `VITE_API_BASE_URL`, `VITE_INGESTA_API_BASE_URL` y/o `BACKEND_URL` para que coincidan. Los logs del navegador aparecen en DevTools > Console.
+
 ## Compilar y comprobar
 
 ```powershell
