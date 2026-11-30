@@ -29,6 +29,7 @@ function App() {
             <Route path="/catalogo/productos/:productId" element={<ProductDetails />} />
           </Route>
         </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
